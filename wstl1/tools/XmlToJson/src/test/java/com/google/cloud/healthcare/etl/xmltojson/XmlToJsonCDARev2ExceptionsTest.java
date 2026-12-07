@@ -18,11 +18,35 @@ import static com.google.cloud.healthcare.etl.xmltojson.XmlToJsonCDARev2Utils.cr
 import static com.google.cloud.healthcare.etl.xmltojson.XmlToJsonCDARev2Utils.parseXml;
 import static com.google.cloud.healthcare.etl.xmltojson.XmlToJsonCDARev2Utils.readFile;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 import org.skyscreamer.jsonassert.JSONAssert;
 
 /** Unit Tests for XmlToJson parser CDA Rev 2 Exceptions * */
 public class XmlToJsonCDARev2ExceptionsTest {
+
+  @Rule public TemporaryFolder tempFolder = new TemporaryFolder();
+
+  /** Verifies that documents referencing external entities are rejected. */
+  @Test(expected = XmlToJsonException.class)
+  public void xmlToJSONCDARev2ExternalEntityIsRejected() throws XmlToJsonException, IOException {
+    File external = tempFolder.newFile("external.txt");
+    Files.write(external.toPath(), "external content".getBytes(StandardCharsets.UTF_8));
+    String inputXml =
+        "<?xml version=\"1.0\"?>"
+            + "<!DOCTYPE ClinicalDocument [<!ENTITY ext SYSTEM \""
+            + external.toURI()
+            + "\">]>"
+            + "<ClinicalDocument xmlns=\"urn:hl7-org:v3\"><title>&ext;</title></ClinicalDocument>";
+
+    XmlToJson parser = createCDARev2XmlToJsonParser();
+    parser.parse(inputXml);
+  }
 
   @Test(expected = XmlToJsonException.class)
   public void xmlToJSONCDARev2InvalidInputXML() throws XmlToJsonException {

@@ -174,6 +174,10 @@ public class XmlToJsonCDARev2 implements XmlToJson {
   private XMLStreamReader createXMLReader(String input) throws XmlToJsonException {
     Reader reader = new StringReader(input);
     XMLInputFactory factory = XMLInputFactory.newInstance();
+    // Disable DTDs and external entities. CDA documents are defined by XML Schema and do not need
+    // DTD processing.
+    factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+    factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
     XMLStreamReader xmlReader;
     try {
       xmlReader = factory.createXMLStreamReader(reader);
