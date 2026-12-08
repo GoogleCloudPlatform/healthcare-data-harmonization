@@ -15,10 +15,16 @@
  */
 package com.google.cloud.verticals.foundations.dataharmonization.builtins;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.truth.Truth.assertThat;
 
 import com.google.cloud.verticals.foundations.dataharmonization.function.CallableFunction;
 import com.google.cloud.verticals.foundations.dataharmonization.function.java.JavaFunction;
+import com.google.cloud.verticals.foundations.dataharmonization.imports.impl.FileLoader;
+import com.google.cloud.verticals.foundations.dataharmonization.imports.impl.PluginClassLoader;
+import com.google.cloud.verticals.foundations.dataharmonization.imports.impl.PluginClassParser;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import java.util.List;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -52,5 +58,71 @@ public class BuiltinsConfigTest {
 
     List<CallableFunction> got = builtins.getFunctions();
     assertThat(got).containsAtLeastElementsIn(want);
+  }
+
+  @Test
+  public void trustedDefaults_enablesFsAndPluginImports() {
+    BuiltinsConfig config = BuiltinsConfig.trustedDefaults().build();
+
+    assertThat(config.allowFsFuncs()).isTrue();
+    assertThat(config.allowAllPluginImports()).isTrue();
+  }
+
+  @Test
+  public void defaultConfig_failsClosed() {
+    BuiltinsConfig config = BuiltinsConfig.builder().build();
+
+    assertThat(config.allowFsFuncs()).isFalse();
+    assertThat(config.allowAllPluginImports()).isFalse();
+    assertThat(config.importablePluginAllowlist()).isEmpty();
+  }
+
+  @Test
+  public void defaultBuiltins_doesNotRegisterFsFuncs() {
+    List<JavaFunction> doNotWant =
+        JavaFunction.ofPluginFunctionsInClass(FileFns.class, Builtins.PACKAGE_NAME);
+    assertThat(doNotWant).isNotEmpty();
+
+    assertThat(new Builtins().getFunctions()).containsNoneIn(doNotWant);
+  }
+
+  @Test
+  public void defaultBuiltins_registersNoFileOrPluginClassLoaderOrParser() {
+    Builtins builtins = new Builtins();
+
+    assertThat(loaderClasses(builtins)).isEmpty();
+    assertThat(parserClasses(builtins)).doesNotContain(PluginClassParser.class);
+  }
+
+  @Test
+  public void allowFsFuncsFalse_withNonEmptyAllowlist_omitsFileLoaderButKeepsPluginClassLoader() {
+    BuiltinsConfig config =
+        BuiltinsConfig.builder()
+            .setAllowFsFuncs(false)
+            .setImportablePluginAllowlist(ImmutableSet.of("com.example.MyPlugin"))
+            .build();
+    Builtins builtins = new Builtins(config);
+
+    assertThat(loaderClasses(builtins)).containsExactly(PluginClassLoader.class);
+    assertThat(parserClasses(builtins)).contains(PluginClassParser.class);
+  }
+
+  @Test
+  public void trustedDefaults_registersFileLoaderPluginClassLoaderAndFsFuncs() {
+    Builtins builtins = new Builtins(BuiltinsConfig.trustedDefaults().build());
+
+    assertThat(loaderClasses(builtins)).containsExactly(PluginClassLoader.class, FileLoader.class);
+    assertThat(parserClasses(builtins)).contains(PluginClassParser.class);
+    assertThat(builtins.getFunctions())
+        .containsAtLeastElementsIn(
+            JavaFunction.ofPluginFunctionsInClass(FileFns.class, Builtins.PACKAGE_NAME));
+  }
+
+  private static ImmutableList<Class<?>> loaderClasses(Builtins builtins) {
+    return builtins.getLoaders().stream().map(Object::getClass).collect(toImmutableList());
+  }
+
+  private static ImmutableList<Class<?>> parserClasses(Builtins builtins) {
+    return builtins.getParsers().stream().map(Object::getClass).collect(toImmutableList());
   }
 }

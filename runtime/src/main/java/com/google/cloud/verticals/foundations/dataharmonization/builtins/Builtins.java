@@ -72,16 +72,33 @@ public class Builtins implements Plugin {
 
   @Override
   public List<Loader> getLoaders() {
-    return ImmutableList.of(new PluginClassLoader(), new FileLoader());
+    ImmutableList.Builder<Loader> loaders = ImmutableList.builder();
+    if (pluginImportsEnabled()) {
+      loaders.add(
+          new PluginClassLoader(
+              config.importablePluginAllowlist(), config.allowAllPluginImports()));
+    }
+    if (config.allowFsFuncs()) {
+      loaders.add(new FileLoader());
+    }
+    return loaders.build();
   }
 
   @Override
   public List<Parser> getParsers() {
-    return ImmutableList.of(
-        new ProtoParser(),
-        new TextprotoParser(),
-        new PluginClassParser(config.importablePluginAllowlist()),
-        new WhistleParser(config.throwWhistleParserTranspilationException()));
+    ImmutableList.Builder<Parser> parsers =
+        ImmutableList.<Parser>builder().add(new ProtoParser(), new TextprotoParser());
+    if (pluginImportsEnabled()) {
+      parsers.add(
+          new PluginClassParser(
+              config.importablePluginAllowlist(), config.allowAllPluginImports()));
+    }
+    parsers.add(new WhistleParser(config.throwWhistleParserTranspilationException()));
+    return parsers.build();
+  }
+
+  private boolean pluginImportsEnabled() {
+    return config.allowAllPluginImports() || !config.importablePluginAllowlist().isEmpty();
   }
 
   @Override

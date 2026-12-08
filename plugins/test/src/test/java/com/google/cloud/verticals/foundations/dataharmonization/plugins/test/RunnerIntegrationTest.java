@@ -17,13 +17,18 @@ package com.google.cloud.verticals.foundations.dataharmonization.plugins.test;
 
 import static com.google.cloud.verticals.foundations.dataharmonization.data.impl.TestDataTypeImplementation.testDTI;
 import static com.google.common.truth.Truth.assertThat;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertThrows;
 
+import com.google.cloud.verticals.foundations.dataharmonization.data.Array;
 import com.google.cloud.verticals.foundations.dataharmonization.data.Container;
 import com.google.cloud.verticals.foundations.dataharmonization.data.Data;
 import com.google.cloud.verticals.foundations.dataharmonization.data.NullData;
+import com.google.cloud.verticals.foundations.dataharmonization.exceptions.NoMatchingOverloadsException;
 import com.google.cloud.verticals.foundations.dataharmonization.exceptions.WhistleRuntimeException;
+import com.google.cloud.verticals.foundations.dataharmonization.function.context.RuntimeContext;
 import com.google.cloud.verticals.foundations.dataharmonization.imports.ImportPath;
+import com.google.cloud.verticals.foundations.dataharmonization.imports.Loader;
 import com.google.cloud.verticals.foundations.dataharmonization.init.Engine;
 import com.google.cloud.verticals.foundations.dataharmonization.init.initializer.TestConfigExtractor;
 import com.google.cloud.verticals.foundations.dataharmonization.integration.IntegrationTest;
@@ -34,6 +39,7 @@ import com.google.cloud.verticals.foundations.dataharmonization.proto.Pipeline.P
 import com.google.cloud.verticals.foundations.dataharmonization.utils.AssertUtil;
 import com.google.common.base.VerifyException;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import java.io.IOException;
 import java.nio.file.Path;
 import org.junit.Test;
@@ -191,5 +197,55 @@ public class RunnerIntegrationTest {
     Data result = engine.transform(inputWrapper);
 
     assertThat(result).isEqualTo(expected);
+  }
+
+  @Test
+  public void test_execPaths_preservesRestrictedParentBuiltins() throws IOException {
+    ImmutableMap<String, String> files =
+        ImmutableMap.of(
+            "/load_text.wstl", "loadText(\"./some_file.txt\")\n",
+            "/class_import.wstl", "import \"class://com.example.SomePlugin\"\n");
+    Loader inMemoryLoader =
+        new Loader() {
+          @Override
+          public byte[] load(ImportPath importPath) throws IOException {
+            String content = files.get(importPath.getAbsPath().toString());
+            if (content == null) {
+              throw new IOException("Not found: " + importPath.getAbsPath());
+            }
+            return content.getBytes(UTF_8);
+          }
+
+          @Override
+          public String getName() {
+            return "mem";
+          }
+        };
+    Engine parentEngine =
+        new Engine.Builder(
+                TestConfigExtractor.of(
+                    ImportPath.of("mem", Path.of("/parent.wstl"), Path.of("/")),
+                    PipelineConfig.getDefaultInstance()))
+            .withDefaultLoaders(ImmutableSet.of(inMemoryLoader))
+            .initialize()
+            .build();
+    RuntimeContext parentContext = parentEngine.getRuntimeContext();
+    Array emptyMocks = testDTI().arrayOf();
+
+    NoMatchingOverloadsException fsEx =
+        assertThrows(
+            NoMatchingOverloadsException.class,
+            () ->
+                RunnerFns.execPaths(
+                    parentContext, "./load_text.wstl", emptyMocks, NullData.instance));
+    assertThat(fsEx).hasMessageThat().contains("Unknown function loadText");
+
+    IllegalArgumentException importEx =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                RunnerFns.execPaths(
+                    parentContext, "./class_import.wstl", emptyMocks, NullData.instance));
+    assertThat(importEx).hasMessageThat().contains("Loader class for import");
   }
 }

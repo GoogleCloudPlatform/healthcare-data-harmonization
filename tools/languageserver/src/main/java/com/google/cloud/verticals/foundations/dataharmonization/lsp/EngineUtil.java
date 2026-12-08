@@ -22,6 +22,8 @@ import static com.google.cloud.verticals.foundations.dataharmonization.lsp.Compl
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 
+import com.google.cloud.verticals.foundations.dataharmonization.builtins.Builtins;
+import com.google.cloud.verticals.foundations.dataharmonization.builtins.BuiltinsConfig;
 import com.google.cloud.verticals.foundations.dataharmonization.debug.proto.Debug.FunctionInfo.FunctionType;
 import com.google.cloud.verticals.foundations.dataharmonization.debug.proto.Debug.Source;
 import com.google.cloud.verticals.foundations.dataharmonization.debug.proto.Debug.SourcePosition;
@@ -196,7 +198,12 @@ public final class EngineUtil {
       // Init engine with the loaded file and get all loaded plugins
       InitializedBuilder engine =
           new Engine.Builder(
-                  InlineConfigExtractor.of(documentText, mappingImportPath, false), false)
+                  InlineConfigExtractor.of(documentText, mappingImportPath, false),
+                  ImmutableList.of(
+                      new Builtins(
+                          BuiltinsConfig.trustedDefaults()
+                              .setThrowWhistleParserTranspilationException(false)
+                              .build())))
               .withDefaultLoaders(loaders)
               .initialize(metadata);
 

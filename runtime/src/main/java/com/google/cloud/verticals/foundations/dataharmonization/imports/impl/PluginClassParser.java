@@ -16,6 +16,7 @@
 
 package com.google.cloud.verticals.foundations.dataharmonization.imports.impl;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.stream.Collectors.joining;
 
 import com.google.cloud.verticals.foundations.dataharmonization.function.context.MetaData;
@@ -37,13 +38,38 @@ public class PluginClassParser implements Parser {
   public static final String NAME = "class";
 
   private final ImmutableSet<String> allowlist;
+  private final boolean allowAll;
 
+  /** Creates a parser that rejects all plugin classes. */
   public PluginClassParser() {
     this(ImmutableSet.of());
   }
 
+  /** Creates a parser that only accepts plugin classes in the given allowlist. */
   public PluginClassParser(Set<String> allowlist) {
+    this(allowlist, /* allowAll= */ false);
+  }
+
+  /**
+   * @param allowlist class names of plugins that may be imported.
+   * @param allowAll if true, any {@link Plugin} class on the classpath may be imported, regardless
+   *     of {@code allowlist}.
+   */
+  public PluginClassParser(Set<String> allowlist, boolean allowAll) {
     this.allowlist = ImmutableSet.copyOf(allowlist);
+    this.allowAll = allowAll;
+  }
+
+  static void checkAllowed(String name, ImmutableSet<String> allowlist, boolean allowAll)
+      throws IOException {
+    if (!allowAll && !allowlist.contains(name)) {
+      throw new IOException(
+          String.format(
+              "Plugin class %s is not allowed. To permit it, add it to"
+                  + " BuiltinsConfig.importablePluginAllowlist or use"
+                  + " BuiltinsConfig.trustedDefaults() for trusted configs. Known plugins:\n  %s",
+              name, allowlist.stream().sorted().collect(joining("\n  "))));
+    }
   }
 
   @Override
@@ -54,16 +80,17 @@ public class PluginClassParser implements Parser {
       ImportProcessor processor,
       ImportPath iPath)
       throws IOException {
-    String name = new String(data);
-    if (!allowlist.isEmpty() && !allowlist.contains(name)) {
-      throw new IOException(
-          String.format(
-              "Plugin class %s is not known. Known plugins:\n  %s",
-              name, allowlist.stream().sorted().collect(joining("\n  "))));
-    }
+    String name = new String(data, UTF_8);
+    checkAllowed(name, allowlist, allowAll);
 
     try {
-      Class<? extends Plugin> clazz = Class.forName(name).asSubclass(Plugin.class);
+      Class<?> rawClass =
+          Class.forName(name, /* initialize= */ false, PluginClassParser.class.getClassLoader());
+      if (!Plugin.class.isAssignableFrom(rawClass)) {
+        throw new IOException(
+            String.format("Class %s does not implement %s.", name, Plugin.class.getName()));
+      }
+      Class<? extends Plugin> clazz = rawClass.asSubclass(Plugin.class);
       Plugin plugin = clazz.getDeclaredConstructor().newInstance();
       Plugin.load(plugin, registries, metaData);
     } catch (ClassNotFoundException e) {
@@ -77,9 +104,13 @@ public class PluginClassParser implements Parser {
   @Override
   public boolean canParse(ImportPath path) {
     String name = path.getFileName();
+    if (!allowAll && !allowlist.contains(name)) {
+      return false;
+    }
     try {
-      return Plugin.class.isAssignableFrom(Class.forName(name));
-    } catch (Exception e) {
+      return Plugin.class.isAssignableFrom(
+          Class.forName(name, /* initialize= */ false, PluginClassParser.class.getClassLoader()));
+    } catch (Exception | LinkageError e) {
       return false;
     }
   }

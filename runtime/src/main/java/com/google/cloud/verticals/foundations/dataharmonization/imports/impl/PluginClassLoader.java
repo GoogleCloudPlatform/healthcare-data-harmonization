@@ -16,11 +16,15 @@
 
 package com.google.cloud.verticals.foundations.dataharmonization.imports.impl;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+
 import com.google.cloud.verticals.foundations.dataharmonization.imports.ImportPath;
 import com.google.cloud.verticals.foundations.dataharmonization.imports.Loader;
 import com.google.cloud.verticals.foundations.dataharmonization.plugin.Plugin;
+import com.google.common.collect.ImmutableSet;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Set;
 
 /**
  * "Loads" a class from the current class path. This method simply checks if the class exists (by
@@ -30,11 +34,37 @@ import java.util.Arrays;
 public class PluginClassLoader implements Loader {
   public static final String NAME = "class";
 
+  private final ImmutableSet<String> allowlist;
+  private final boolean allowAll;
+
+  /** Creates a loader that rejects all plugin classes. */
+  public PluginClassLoader() {
+    this(ImmutableSet.of());
+  }
+
+  /** Creates a loader that only accepts plugin classes in the given allowlist. */
+  public PluginClassLoader(Set<String> allowlist) {
+    this(allowlist, /* allowAll= */ false);
+  }
+
+  /**
+   * @param allowlist class names of plugins that may be imported.
+   * @param allowAll if true, any {@link Plugin} class on the classpath may be imported, regardless
+   *     of {@code allowlist}.
+   */
+  public PluginClassLoader(Set<String> allowlist, boolean allowAll) {
+    this.allowlist = ImmutableSet.copyOf(allowlist);
+    this.allowAll = allowAll;
+  }
+
   @Override
   public byte[] load(ImportPath importPath) throws IOException {
     String className = importPath.getFileName();
+    PluginClassParser.checkAllowed(className, allowlist, allowAll);
     try {
-      Class<?> clazz = Class.forName(className);
+      Class<?> clazz =
+          Class.forName(
+              className, /* initialize= */ false, PluginClassLoader.class.getClassLoader());
       if (Arrays.stream(clazz.getInterfaces()).noneMatch(Plugin.class::equals)) {
         throw new IOException(
             String.format("Class %s does not implement %s.", className, Plugin.class.getName()));
@@ -45,7 +75,7 @@ public class PluginClassLoader implements Loader {
               "Class not found: %s. Make sure it is in the current classpath.", className));
     }
 
-    return className.getBytes();
+    return className.getBytes(UTF_8);
   }
 
   @Override

@@ -26,7 +26,11 @@ import java.util.Set;
 /** Configuration options for the default Whistle builtin functions. */
 @AutoValue
 public abstract class BuiltinsConfig implements Serializable {
-  /** Whether the filesystem access is enabled/allowed. True by default. */
+  /**
+   * Whether filesystem access is enabled/allowed. This controls the filesystem builtins ({@code
+   * loadText}, {@code loadJson}, {@code fileExists}, {@code listFiles}) and {@code file://}
+   * imports. False by default; see {@link #trustedDefaults()}.
+   */
   public abstract boolean allowFsFuncs();
 
   /**
@@ -45,18 +49,42 @@ public abstract class BuiltinsConfig implements Serializable {
 
   /**
    * Sets an allowlist of class names of plugins that can be imported (through the {@link
-   * com.google.cloud.verticals.foundations.dataharmonization.imports.impl.PluginClassParser}. If
-   * this set is empty, any plugin classes on the classpath are allowed.
+   * com.google.cloud.verticals.foundations.dataharmonization.imports.impl.PluginClassParser}). If
+   * this set is empty and {@link #allowAllPluginImports()} is false, no plugin classes can be
+   * imported. Empty by default.
    */
   public abstract ImmutableSet<String> importablePluginAllowlist();
 
+  /**
+   * Whether any {@link com.google.cloud.verticals.foundations.dataharmonization.plugin.Plugin}
+   * class on the classpath may be imported via {@code class://} imports, regardless of {@link
+   * #importablePluginAllowlist()}. False by default; see {@link #trustedDefaults()}.
+   */
+  public abstract boolean allowAllPluginImports();
+
+  /**
+   * Returns a {@link Builder} with secure defaults: filesystem access and {@code class://} plugin
+   * imports are disabled.
+   */
   public static Builder builder() {
     return new AutoValue_BuiltinsConfig.Builder()
-        .setAllowFsFuncs(true)
+        .setAllowFsFuncs(false)
+        .setAllowAllPluginImports(false)
         .setThrowWhistleParserTranspilationException(true)
         .setClock(Clock.systemUTC())
         .setImportablePluginAllowlist(ImmutableSet.of())
         .setIdGenerator(new RandomUUIDGenerator());
+  }
+
+  /**
+   * Returns a {@link Builder} that enables filesystem functions, {@code file://} imports, and
+   * {@code class://} imports of any plugin on the classpath.
+   *
+   * <p>Only use this for trusted, operator-authored Whistle configs (for example the CLI, the
+   * language server, or tests). Never use it for configs that may come from untrusted users.
+   */
+  public static Builder trustedDefaults() {
+    return builder().setAllowFsFuncs(true).setAllowAllPluginImports(true);
   }
 
   /** Builder for BuiltinsConfig. */
@@ -71,6 +99,8 @@ public abstract class BuiltinsConfig implements Serializable {
     public abstract Builder setIdGenerator(IdGenerator<String> value);
 
     public abstract Builder setImportablePluginAllowlist(Set<String> value);
+
+    public abstract Builder setAllowAllPluginImports(boolean value);
 
     public abstract BuiltinsConfig build();
   }

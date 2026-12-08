@@ -27,6 +27,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.mockito.Mockito.spy;
 
 import com.google.cloud.verticals.foundations.dataharmonization.builtins.Builtins;
+import com.google.cloud.verticals.foundations.dataharmonization.builtins.BuiltinsConfig;
 import com.google.cloud.verticals.foundations.dataharmonization.debug.proto.Debug.FunctionInfo.FunctionType;
 import com.google.cloud.verticals.foundations.dataharmonization.function.CallableFunction;
 import com.google.cloud.verticals.foundations.dataharmonization.imports.ImportPath;
@@ -60,7 +61,7 @@ public class TextDocumentServiceImplTest {
 
   private LSPServer languageServer;
   private TextDocumentServiceImpl textDocumentService;
-  private static final Plugin builtins = new Builtins();
+  private static final Plugin builtins = new Builtins(BuiltinsConfig.trustedDefaults().build());
   private ResourceLoader spyResourceLoader;
 
   @Before

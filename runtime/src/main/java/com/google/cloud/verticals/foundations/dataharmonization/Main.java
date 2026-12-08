@@ -19,6 +19,8 @@ package com.google.cloud.verticals.foundations.dataharmonization;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Arrays.stream;
 
+import com.google.cloud.verticals.foundations.dataharmonization.builtins.Builtins;
+import com.google.cloud.verticals.foundations.dataharmonization.builtins.BuiltinsConfig;
 import com.google.cloud.verticals.foundations.dataharmonization.data.Data;
 import com.google.cloud.verticals.foundations.dataharmonization.data.NullData;
 import com.google.cloud.verticals.foundations.dataharmonization.data.serialization.impl.JsonSerializerDeserializer;
@@ -26,6 +28,7 @@ import com.google.cloud.verticals.foundations.dataharmonization.imports.ImportPa
 import com.google.cloud.verticals.foundations.dataharmonization.imports.impl.FileLoader;
 import com.google.cloud.verticals.foundations.dataharmonization.init.Engine;
 import com.google.cloud.verticals.foundations.dataharmonization.init.initializer.ExternalConfigExtractor;
+import com.google.common.collect.ImmutableList;
 import com.google.common.io.ByteStreams;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -116,7 +119,9 @@ public final class Main {
       for (Path inputPath : inputData.keySet()) {
         Data input = inputData.get(inputPath);
         try (Engine engine =
-            new Engine.Builder(ExternalConfigExtractor.of(mappingImportPath))
+            new Engine.Builder(
+                    ExternalConfigExtractor.of(mappingImportPath),
+                    ImmutableList.of(new Builtins(BuiltinsConfig.trustedDefaults().build())))
                 .initialize()
                 .build()) {
           Data output = engine.transform(input);

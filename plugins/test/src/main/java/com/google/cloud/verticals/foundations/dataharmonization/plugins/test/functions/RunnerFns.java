@@ -19,6 +19,7 @@ import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.stream.Collectors.joining;
 
+import com.google.cloud.verticals.foundations.dataharmonization.builtins.Builtins;
 import com.google.cloud.verticals.foundations.dataharmonization.data.Array;
 import com.google.cloud.verticals.foundations.dataharmonization.data.Data;
 import com.google.cloud.verticals.foundations.dataharmonization.data.NullData;
@@ -33,6 +34,7 @@ import com.google.cloud.verticals.foundations.dataharmonization.function.java.Pl
 import com.google.cloud.verticals.foundations.dataharmonization.imports.ImportPath;
 import com.google.cloud.verticals.foundations.dataharmonization.init.Engine;
 import com.google.cloud.verticals.foundations.dataharmonization.init.initializer.ExternalConfigExtractor;
+import com.google.cloud.verticals.foundations.dataharmonization.plugin.Plugin;
 import com.google.cloud.verticals.foundations.dataharmonization.plugins.test.TestPlugin;
 import com.google.cloud.verticals.foundations.dataharmonization.plugins.test.TestSetupException;
 import com.google.cloud.verticals.foundations.dataharmonization.plugins.test.data.model.TestReport;
@@ -251,8 +253,13 @@ public final class RunnerFns {
       RuntimeContext context, String whistlePath, Array mockPaths, Data input) throws IOException {
     ImportPath whistle = relativeToCurrent(context, whistlePath);
 
+    Plugin builtins =
+        context.getRegistries().getLoadedPlugins().stream()
+            .filter(Builtins.class::isInstance)
+            .findFirst()
+            .orElseGet(Builtins::new);
     Engine.Builder builder =
-        new Engine.Builder(ExternalConfigExtractor.of(whistle))
+        new Engine.Builder(ExternalConfigExtractor.of(whistle), ImmutableList.of(builtins))
             .withDefaultLoaders(context.getRegistries().getLoaderRegistry().getAll());
 
     mockPaths.stream()

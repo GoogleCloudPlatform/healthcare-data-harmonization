@@ -1,0 +1,3 @@
+import "file:///etc/passwd"
+
+"unreachable"

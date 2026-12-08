@@ -402,8 +402,8 @@ public class DefaultImportProcessorTest {
             .setPackageName("myPackage")
             .build();
 
-    Loader pluginClassLoader = new PluginClassLoader();
-    Parser pluginClassParser = new PluginClassParser();
+    Loader pluginClassLoader = new PluginClassLoader(ImmutableSet.of(), /* allowAll= */ true);
+    Parser pluginClassParser = new PluginClassParser(ImmutableSet.of(), /* allowAll= */ true);
 
     Registry<Loader> lr = initLoaderReg(pluginClassLoader);
     Registry<Parser> pr = initParserReg(pluginClassParser);
@@ -434,8 +434,8 @@ public class DefaultImportProcessorTest {
             .setPackageName("myPackage")
             .build();
 
-    Loader pluginClassLoader = new PluginClassLoader();
-    Parser pluginClassParser = new PluginClassParser();
+    Loader pluginClassLoader = new PluginClassLoader(ImmutableSet.of(), /* allowAll= */ true);
+    Parser pluginClassParser = new PluginClassParser(ImmutableSet.of(), /* allowAll= */ true);
 
     Registry<Loader> lr = initLoaderReg(pluginClassLoader);
     Registry<Parser> pr = initParserReg(pluginClassParser);

@@ -20,6 +20,7 @@ import static com.google.cloud.verticals.foundations.dataharmonization.lsp.TextD
 import static com.google.common.truth.Truth.assertThat;
 
 import com.google.cloud.verticals.foundations.dataharmonization.builtins.Builtins;
+import com.google.cloud.verticals.foundations.dataharmonization.builtins.BuiltinsConfig;
 import com.google.cloud.verticals.foundations.dataharmonization.debug.proto.Debug.FunctionInfo.FunctionType;
 import com.google.cloud.verticals.foundations.dataharmonization.function.CallableFunction;
 import com.google.cloud.verticals.foundations.dataharmonization.integration.plugin.TestLoaderPlugin.ResourceLoader;
@@ -50,7 +51,7 @@ public class TextDocumentServiceImplWithPluginsTest {
 
   private LSPServer languageServer;
   private TextDocumentServiceImpl textDocumentService;
-  private static final Plugin builtins = new Builtins();
+  private static final Plugin builtins = new Builtins(BuiltinsConfig.trustedDefaults().build());
   private static final LoggingPlugin loggingPlugin = new LoggingPlugin();
   private static final TestPlugin testPlugin = new TestPlugin();
 

@@ -124,6 +124,12 @@ public class Engine implements AutoCloseable {
     Path path = URIParser.getPath(inputUri);
     ImportPath ipath = ImportPath.of(scheme, path, path.getParent());
     Loader loader = context.getRegistries().getLoaderRegistry().get(ipath.getLoader());
+    if (loader == null) {
+      throw new IllegalArgumentException(
+          String.format(
+              "Loader %s for input %s not found. Do you need to import a plugin that contains it?",
+              ipath.getLoader(), inputUri));
+    }
     byte[] input = loader.load(ipath);
     return transform(DataAdapters::fromByteArr, DataAdapters::toJSONString, input);
   }
@@ -329,10 +335,19 @@ public class Engine implements AutoCloseable {
       List<Plugin> pluginsToLoad = new ArrayList<>(defaultMockPlugins);
       pluginsToLoad.addAll(mockOnlyPlugins);
 
+      // Plugins are de-duplicated by class, so the first Builtins instance wins. Use the caller's
+      // Builtins (and therefore its BuiltinsConfig) for mock configs if one was provided, so mock
+      // configs get the same capabilities as the main config.
+      Plugin mockBuiltins =
+          defaultMainPlugins.stream()
+              .filter(Builtins.class::isInstance)
+              .findFirst()
+              .orElseGet(Builtins::new);
+
       MetaData mockRecords = new DefaultMetaData();
       for (ConfigExtractorBase mockConfig : mockConfigs) {
         try (Engine mockLoader =
-            new Builder(mockConfig)
+            new Builder(mockConfig, ImmutableList.of(mockBuiltins))
                 .withDefaultPlugins(pluginsToLoad.toArray(new Plugin[0]))
                 .withDefaultPlugins(defaultMainPlugins.toArray(new Plugin[0]))
                 .withDefaultLoaders(defaultLoaders)

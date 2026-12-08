@@ -17,11 +17,13 @@
 package com.google.cloud.verticals.foundations.dataharmonization.imports.impl;
 
 import static com.google.cloud.verticals.foundations.dataharmonization.imports.impl.ImportPathUtil.projectFile;
+import static com.google.common.truth.Truth.assertThat;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.google.cloud.verticals.foundations.dataharmonization.function.CallableFunction;
@@ -37,9 +39,11 @@ import com.google.cloud.verticals.foundations.dataharmonization.registry.TestFun
 import com.google.cloud.verticals.foundations.dataharmonization.target.Target.Constructor;
 import com.google.cloud.verticals.foundations.dataharmonization.utils.RuntimeContextUtil;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
@@ -49,6 +53,13 @@ import org.mockito.Mockito;
 /** Tests for ClassLoader. */
 @RunWith(JUnit4.class)
 public class PluginClassParserTest {
+
+  /** Set if {@link TestTrackingPlugin} is ever initialized (e.g. via {@code Class.forName}). */
+  private static final AtomicBoolean trackingPluginInitialized = new AtomicBoolean(false);
+
+  private static final AtomicBoolean canParseDisallowedInitialized = new AtomicBoolean(false);
+  private static final AtomicBoolean canParseAllowedInitialized = new AtomicBoolean(false);
+  private static final AtomicBoolean nonPluginTrackingInitialized = new AtomicBoolean(false);
 
   @Test
   public void parse_validUrl_callsPluginLoad() throws IOException {
@@ -60,7 +71,7 @@ public class PluginClassParserTest {
     when(ctx.getRegistries().getFunctionRegistry(new TestValidPlugin().getPackageName()))
         .thenReturn(fnReg);
 
-    new PluginClassParser()
+    new PluginClassParser(ImmutableSet.of(), /* allowAll= */ true)
         .parse(
             encoded,
             ctx.getRegistries(),
@@ -80,7 +91,7 @@ public class PluginClassParserTest {
     assertThrows(
         IOException.class,
         () ->
-            new PluginClassParser()
+            new PluginClassParser(ImmutableSet.of(), /* allowAll= */ true)
                 .parse(
                     encoded,
                     mock(Registries.class),
@@ -96,7 +107,7 @@ public class PluginClassParserTest {
     assertThrows(
         IOException.class,
         () ->
-            new PluginClassParser()
+            new PluginClassParser(ImmutableSet.of(), /* allowAll= */ true)
                 .parse(
                     encoded,
                     mock(Registries.class),
@@ -108,6 +119,182 @@ public class PluginClassParserTest {
   @Test
   public void getName() {
     assertEquals(PluginClassParser.NAME, new PluginClassParser().getName());
+  }
+
+  @Test
+  public void parse_noArgCtor_rejects() {
+    IOException ex = assertRejectedWithoutLoading(new PluginClassParser());
+
+    assertThat(ex).hasMessageThat().contains("BuiltinsConfig.trustedDefaults()");
+  }
+
+  @Test
+  public void parse_emptyAllowlist_rejects() {
+    IOException ex = assertRejectedWithoutLoading(new PluginClassParser(ImmutableSet.of()));
+
+    assertThat(ex).hasMessageThat().contains("BuiltinsConfig.trustedDefaults()");
+  }
+
+  @Test
+  public void parse_allowlisted_loads() throws IOException {
+    String url = TestValidPlugin.class.getName();
+    RuntimeContext ctx = RuntimeContextUtil.mockRuntimeContextWithRegistry();
+    PackageRegistry<CallableFunction> fnReg = mock(TestFunctionPackageRegistry.class);
+    when(ctx.getRegistries().getFunctionRegistry(new TestValidPlugin().getPackageName()))
+        .thenReturn(fnReg);
+
+    new PluginClassParser(ImmutableSet.of(url))
+        .parse(
+            url.getBytes(UTF_8),
+            ctx.getRegistries(),
+            ctx.getMetaData(),
+            Mockito.mock(ImportProcessor.class, Answers.RETURNS_MOCKS),
+            projectFile(url));
+
+    verify(fnReg).register("test", TestValidPlugin.testFn);
+  }
+
+  @Test
+  public void parse_notAllowlisted_rejectsWithActionableMessage() {
+    IOException ex =
+        assertRejectedWithoutLoading(
+            new PluginClassParser(ImmutableSet.of("com.example.Other"), /* allowAll= */ false));
+
+    assertThat(ex).hasMessageThat().contains("BuiltinsConfig.importablePluginAllowlist");
+    assertThat(ex).hasMessageThat().contains("BuiltinsConfig.trustedDefaults()");
+    assertThat(ex).hasMessageThat().contains("Known plugins:\n  com.example.Other");
+  }
+
+  @Test
+  public void parse_nonPluginClass_rejectsWithoutInitializingClass() {
+    String url = NonPluginTrackingClass.class.getName();
+    PluginClassParser parser = new PluginClassParser(ImmutableSet.of(), /* allowAll= */ true);
+    Registries registries = mock(Registries.class);
+    MetaData metaData = mock(MetaData.class);
+    ImportProcessor processor = mock(ImportProcessor.class);
+
+    IOException ex =
+        assertThrows(
+            IOException.class,
+            () ->
+                parser.parse(
+                    url.getBytes(UTF_8), registries, metaData, processor, projectFile(url)));
+
+    assertThat(ex).hasMessageThat().contains("does not implement");
+    assertThat(nonPluginTrackingInitialized.get()).isFalse();
+    verifyNoInteractions(registries);
+  }
+
+  @Test
+  public void canParse_noArgCtor_returnsFalseWithoutInitializingClass() {
+    String url = CanParseDisallowedTrackingPlugin.class.getName();
+
+    assertThat(new PluginClassParser().canParse(projectFile(url))).isFalse();
+    assertThat(canParseDisallowedInitialized.get()).isFalse();
+  }
+
+  @Test
+  public void canParse_notAllowlisted_returnsFalseWithoutInitializingClass() {
+    String url = CanParseDisallowedTrackingPlugin.class.getName();
+
+    assertThat(
+            new PluginClassParser(ImmutableSet.of("com.example.Other")).canParse(projectFile(url)))
+        .isFalse();
+    assertThat(canParseDisallowedInitialized.get()).isFalse();
+  }
+
+  @Test
+  public void canParse_allowlisted_returnsTrueWithoutInitializingClass() {
+    String url = CanParseAllowedTrackingPlugin.class.getName();
+
+    assertThat(new PluginClassParser(ImmutableSet.of(url)).canParse(projectFile(url))).isTrue();
+    assertThat(canParseAllowedInitialized.get()).isFalse();
+  }
+
+  @Test
+  public void canParse_allowAll_returnsTrueWithoutInitializingClass() {
+    String url = CanParseAllowedTrackingPlugin.class.getName();
+
+    assertThat(
+            new PluginClassParser(ImmutableSet.of(), /* allowAll= */ true)
+                .canParse(projectFile(url)))
+        .isTrue();
+    assertThat(canParseAllowedInitialized.get()).isFalse();
+  }
+
+  /**
+   * Asserts that {@code parser} rejects {@link TestTrackingPlugin} before the class is loaded or
+   * initialized.
+   */
+  private static IOException assertRejectedWithoutLoading(PluginClassParser parser) {
+    String url = TestTrackingPlugin.class.getName();
+    Registries registries = mock(Registries.class);
+
+    IOException ex =
+        assertThrows(
+            IOException.class,
+            () ->
+                parser.parse(
+                    url.getBytes(UTF_8),
+                    registries,
+                    mock(MetaData.class),
+                    mock(ImportProcessor.class),
+                    projectFile(url)));
+
+    assertThat(ex).hasMessageThat().contains("Plugin class " + url + " is not allowed.");
+    assertThat(trackingPluginInitialized.get()).isFalse();
+    verifyNoInteractions(registries);
+    return ex;
+  }
+
+  private static final class NonPluginTrackingClass {
+    static {
+      nonPluginTrackingInitialized.set(true);
+    }
+  }
+
+  private abstract static class CanParseDisallowedTrackingPlugin implements Plugin {
+    static {
+      canParseDisallowedInitialized.set(true);
+    }
+  }
+
+  private abstract static class CanParseAllowedTrackingPlugin implements Plugin {
+    static {
+      canParseAllowedInitialized.set(true);
+    }
+  }
+
+  /** Test Plugin class that records whether it has been initialized. */
+  public static class TestTrackingPlugin implements Plugin {
+    static {
+      trackingPluginInitialized.set(true);
+    }
+
+    @Override
+    public List<Loader> getLoaders() {
+      return ImmutableList.of();
+    }
+
+    @Override
+    public List<Parser> getParsers() {
+      return ImmutableList.of();
+    }
+
+    @Override
+    public String getPackageName() {
+      return "tracking";
+    }
+
+    @Override
+    public List<CallableFunction> getFunctions() {
+      return ImmutableList.of();
+    }
+
+    @Override
+    public List<Constructor> getTargets() {
+      return ImmutableList.of();
+    }
   }
 
   /** Test Plugin class that has the wrong visibility (non-public). */

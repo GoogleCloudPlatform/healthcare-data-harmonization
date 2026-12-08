@@ -18,6 +18,8 @@ package com.google.cloud.verticals.foundations.dataharmonization.integration;
 
 import static java.util.Arrays.stream;
 
+import com.google.cloud.verticals.foundations.dataharmonization.builtins.Builtins;
+import com.google.cloud.verticals.foundations.dataharmonization.builtins.BuiltinsConfig;
 import com.google.cloud.verticals.foundations.dataharmonization.data.Data;
 import com.google.cloud.verticals.foundations.dataharmonization.data.serialization.impl.JsonSerializerDeserializer;
 import com.google.cloud.verticals.foundations.dataharmonization.imports.ImportPath;
@@ -89,7 +91,9 @@ public class IntegrationTestBase {
 
   public Engine.Builder initializeBuilder(String mainName, String... mockNames) throws IOException {
     Engine.Builder builder =
-        new Engine.Builder(ExternalConfigExtractor.of(getMainPath(mainName)))
+        new Engine.Builder(
+                ExternalConfigExtractor.of(getMainPath(mainName)),
+                ImmutableList.of(new Builtins(BuiltinsConfig.trustedDefaults().build())))
             .withDefaultPlugins(new TestLoaderPlugin());
     for (String mockName : mockNames) {
       builder.addMock(ExternalConfigExtractor.of(getMockPath(mockName)));
